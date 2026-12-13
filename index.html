@@ -52,6 +52,33 @@
   @media (max-width: 760px) { .toolbar { grid-template-columns: 1fr 1fr; } .toolbar > :first-child { grid-column: 1 / -1; }
     .row > select.unit { flex-basis: 62px; padding-left: 6px; padding-right: 2px; } .row { gap: 6px; } }
   #t-body td { vertical-align: top; }
+  /* phone: each string becomes a compact card, no horizontal scrolling */
+  @media (max-width: 640px) {
+    #set table, #set tbody, #set tfoot { display: block; }
+    #set thead { display: none; }
+    #t-body tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr) 36px 30px;
+      grid-template-areas: "idx note hz pl del" "type type type type type" "gauge gauge ten ten ten" "bar bar bar bar bar";
+      gap: 6px 8px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    #t-body td { display: block; padding: 0 !important; border: 0; line-height: normal !important; }
+    #t-body td input { width: 100% !important; }
+    #t-body td select { min-width: 0; width: 100%; }
+    #t-body .c-idx { grid-area: idx; color: var(--muted); align-self: start; padding-top: 9px !important; }
+    #t-body .c-note { grid-area: note; }
+    #t-body .hz { grid-area: hz; align-self: start; padding-top: 9px !important; color: var(--muted); }
+    #t-body .hz::after { content: " Гц"; }
+    #t-body .c-pl { grid-area: pl; align-self: start; text-align: center; }
+    #t-body .c-del { grid-area: del; align-self: start; text-align: center; }
+    #t-body .c-pl .x, #t-body .c-del .x { font-size: 20px; padding: 6px 4px; }
+    #t-body .c-type { grid-area: type; }
+    #t-body .c-gauge { grid-area: gauge; }
+    #t-body .c-gauge::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+    #t-body .ten { grid-area: ten; text-align: right; align-self: start; padding-top: 27px !important; font-size: 17px; }
+    #t-body .barc { grid-area: bar; }
+    #set tfoot tr { display: flex; justify-content: space-between; padding-top: 12px; }
+    #set tfoot td { border: 0; padding: 0; }
+    #set tfoot td:empty { display: none; }
+    .tablewrap { overflow: visible; }
+  }
   #t-body td.txt { line-height: 20px; padding-top: 15px; }
   #t-body td.barc { padding-top: 21px; }
   #t-body td.btnc { padding-top: 10px; }
@@ -180,7 +207,7 @@
       <table>
         <thead><tr><th>#</th><th>Нота</th><th>Гц</th><th>Тип</th><th id="t-gauge-h">Калибр, мм</th><th class="num">Натяжение</th><th style="width:18%"></th><th></th><th></th></tr></thead>
         <tbody id="t-body"></tbody>
-        <tfoot><tr><td colspan="5" class="tot">Суммарное натяжение</td><td class="num tot" id="t-total"></td><td colspan="3"></td></tr></tfoot>
+        <tfoot><tr><td colspan="5" class="tot c-totl">Суммарное натяжение</td><td class="num tot" id="t-total"></td><td colspan="3"></td></tr></tfoot>
       </table>
     </div>
   </section>
@@ -456,14 +483,14 @@ function renderSet(rebuild) {
     rows.forEach((r, i) => {
       const tr = document.createElement("tr");
       const matOpts = Object.entries(MATERIALS).map(([k, m]) => `<option value="${k}"${k === r.mat ? " selected" : ""}>${m.name}</option>`).join("");
-      tr.innerHTML = `<td class="txt">${i + 1}</td>
-        <td><input value="${r.note}" style="width:64px" data-k="note"></td>
+      tr.innerHTML = `<td class="txt c-idx">${i + 1}</td>
+        <td class="c-note"><input value="${r.note}" style="width:64px" data-k="note"></td>
         <td class="hz txt"></td>
-        <td><select data-k="mat">${matOpts}</select></td>
-        <td><input type="number" step="${gu === "mm" ? 0.01 : 0.001}" value="${gu === "mm" ? +(r.gauge * 25.4).toFixed(3) : r.gauge}" style="width:84px" data-k="gauge"></td>
+        <td class="c-type"><select data-k="mat">${matOpts}</select></td>
+        <td class="c-gauge" data-label="${gu === "mm" ? "Калибр, мм" : "Калибр, дюйм"}"><input type="number" step="${gu === "mm" ? 0.01 : 0.001}" value="${gu === "mm" ? +(r.gauge * 25.4).toFixed(3) : r.gauge}" style="width:84px" data-k="gauge"></td>
         <td class="num ten txt"></td><td class="barc"><div class="bar"><i></i></div></td>
-        <td class="btnc"><button class="x pl" title="Послушать">▶</button></td>
-        <td class="btnc"><button class="x" title="Удалить">×</button></td>`;
+        <td class="btnc c-pl"><button class="x pl" title="Послушать">▶</button></td>
+        <td class="btnc c-del"><button class="x" title="Удалить">×</button></td>`;
       tr.querySelectorAll("[data-k]").forEach(el => el.addEventListener("input", () => {
         r[el.dataset.k] = el.dataset.k === "gauge" ? parseFloat(el.value) / (gu === "mm" ? 25.4 : 1) : el.value; renderSet();
       }));
