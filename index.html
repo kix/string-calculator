@@ -45,8 +45,16 @@
   .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; min-width: 60px; }
   .bar i { display: block; height: 100%; background: var(--accent); }
   .tot { font-weight: 650; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
-  .toolbar > div { min-width: 150px; flex: 1; }
+  .toolbar { display: grid; gap: 12px 14px; align-items: start; margin-bottom: 12px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, .9fr); }
+  .toolbar label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 14px; }
+  @media (max-width: 760px) { .toolbar { grid-template-columns: 1fr 1fr; } .toolbar > :first-child { grid-column: 1 / -1; }
+    .row > select.unit { flex-basis: 62px; padding-left: 6px; padding-right: 2px; } .row { gap: 6px; } }
+  #t-body td { vertical-align: top; }
+  #t-body td.txt { line-height: 20px; padding-top: 15px; }
+  #t-body td.barc { padding-top: 21px; }
+  #t-body td.btnc { padding-top: 10px; }
   .btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
   .btn:hover { border-color: var(--accent); }
   .play { border-color: var(--accent); color: var(--accent); }
@@ -155,21 +163,19 @@
         </div>
       </div>
       <div>
-        <label>Строй (сдвиг, полутоны)</label>
+        <label title="Сдвиг строя в полутонах">Строй, полутоны</label>
         <input id="t-shift" type="number" step="1" value="0">
       </div>
       <div>
-        <label>Единицы натяжения</label>
+        <label>Натяжение в</label>
         <select id="t-ten-u"><option value="kg">кг</option><option value="lb">фунты</option><option value="N">ньютоны</option></select>
       </div>
       <div>
         <label>Калибр в</label>
         <select id="t-gauge-u"><option value="mm">мм</option><option value="in">дюймах</option></select>
       </div>
-      <div style="flex:0">
-        <div class="row" style="white-space:nowrap"><button class="btn play" id="t-strum">▶ Аккорд</button><button class="btn" id="t-add">+ струна</button></div>
-      </div>
     </div>
+    <div class="actions"><button class="btn" id="t-add">+ струна</button><button class="btn play" id="t-strum">▶ Аккорд</button></div>
     <div class="tablewrap">
       <table>
         <thead><tr><th>#</th><th>Нота</th><th>Гц</th><th>Тип</th><th id="t-gauge-h">Калибр, мм</th><th class="num">Натяжение</th><th style="width:18%"></th><th></th><th></th></tr></thead>
@@ -450,14 +456,14 @@ function renderSet(rebuild) {
     rows.forEach((r, i) => {
       const tr = document.createElement("tr");
       const matOpts = Object.entries(MATERIALS).map(([k, m]) => `<option value="${k}"${k === r.mat ? " selected" : ""}>${m.name}</option>`).join("");
-      tr.innerHTML = `<td>${i + 1}</td>
+      tr.innerHTML = `<td class="txt">${i + 1}</td>
         <td><input value="${r.note}" style="width:64px" data-k="note"></td>
-        <td class="hz"></td>
+        <td class="hz txt"></td>
         <td><select data-k="mat">${matOpts}</select></td>
         <td><input type="number" step="${gu === "mm" ? 0.01 : 0.001}" value="${gu === "mm" ? +(r.gauge * 25.4).toFixed(3) : r.gauge}" style="width:84px" data-k="gauge"></td>
-        <td class="num ten"></td><td><div class="bar"><i></i></div></td>
-        <td><button class="x pl" title="Послушать">▶</button></td>
-        <td><button class="x" title="Удалить">×</button></td>`;
+        <td class="num ten txt"></td><td class="barc"><div class="bar"><i></i></div></td>
+        <td class="btnc"><button class="x pl" title="Послушать">▶</button></td>
+        <td class="btnc"><button class="x" title="Удалить">×</button></td>`;
       tr.querySelectorAll("[data-k]").forEach(el => el.addEventListener("input", () => {
         r[el.dataset.k] = el.dataset.k === "gauge" ? parseFloat(el.value) / (gu === "mm" ? 25.4 : 1) : el.value; renderSet();
       }));
