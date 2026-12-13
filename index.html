@@ -48,6 +48,8 @@
   .toolbar > div { min-width: 150px; flex: 1; }
   .btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
   .btn:hover { border-color: var(--accent); }
+  .play { border-color: var(--accent); color: var(--accent); }
+  .play:hover { background: var(--accent); color: #fff; }
   .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
   .tablewrap { overflow-x: auto; }
@@ -60,6 +62,10 @@
 <main>
   <h1>Калькулятор струн</h1>
   <p class="sub">Натяжение, мензура и толщина струны по высоте звука. Формула Мерсенна: f = (1 / 2L) · √(T / μ).</p>
+  <div class="seg" id="sys">
+    <button data-sys="metric" class="on">Метрические (мм, кг)</button>
+    <button data-sys="imperial">Имперские (дюйм, фунт)</button>
+  </div>
 
   <section class="card" id="single">
     <h2>Одна струна</h2>
@@ -104,18 +110,19 @@
       <div class="field" data-f="tension">
         <label>Натяжение</label>
         <div class="row">
-          <input id="s-ten" type="number" step="0.1" min="0" value="17.5">
-          <select id="s-ten-u" class="unit"><option value="lb">фунт</option><option value="kg">кгс</option><option value="N">Н</option></select>
+          <input id="s-ten" type="number" step="0.1" min="0" value="8">
+          <select id="s-ten-u" class="unit"><option value="kg">кг</option><option value="lb">фунт</option><option value="N">Н</option></select>
         </div>
       </div>
       <div class="field" data-f="uw">
-        <label>Удельный вес, фунт/дюйм (необязательно)</label>
+        <label id="s-uw-l">Масса погонного метра, г/м (необязательно)</label>
         <input id="s-uw" type="number" step="0.0000001" min="0" placeholder="из таблицы производителя">
         <div class="hint">Если указан — используется вместо расчёта по материалу.</div>
       </div>
     </div>
 
-    <div class="result" id="s-out"></div>
+    <div class="result"><div id="s-out"></div>
+      <div style="margin-top:12px"><button class="btn play" id="s-play">▶ Послушать</button></div></div>
   </section>
 
   <section class="card" id="set">
@@ -138,17 +145,21 @@
       </div>
       <div>
         <label>Единицы натяжения</label>
-        <select id="t-ten-u"><option value="lb">фунты</option><option value="kg">кгс</option><option value="N">ньютоны</option></select>
+        <select id="t-ten-u"><option value="kg">кг</option><option value="lb">фунты</option><option value="N">ньютоны</option></select>
+      </div>
+      <div>
+        <label>Калибр в</label>
+        <select id="t-gauge-u"><option value="mm">мм</option><option value="in">дюймах</option></select>
       </div>
       <div style="flex:0">
-        <button class="btn" id="t-add">+ струна</button>
+        <div class="row" style="white-space:nowrap"><button class="btn play" id="t-strum">▶ Аккорд</button><button class="btn" id="t-add">+ струна</button></div>
       </div>
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>#</th><th>Нота</th><th>Гц</th><th>Тип</th><th>Калибр, дюйм</th><th class="num">Натяжение</th><th style="width:22%"></th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>Нота</th><th>Гц</th><th>Тип</th><th id="t-gauge-h">Калибр, мм</th><th class="num">Натяжение</th><th style="width:18%"></th><th></th><th></th></tr></thead>
         <tbody id="t-body"></tbody>
-        <tfoot><tr><td colspan="5" class="tot">Суммарное натяжение</td><td class="num tot" id="t-total"></td><td colspan="2"></td></tr></tfoot>
+        <tfoot><tr><td colspan="5" class="tot">Суммарное натяжение</td><td class="num tot" id="t-total"></td><td colspan="3"></td></tr></tfoot>
       </table>
     </div>
   </section>
@@ -160,7 +171,8 @@
       <p>Натяжение: <code>T = μ · (2 · L · f)²</code>, где μ — масса единицы длины (кг/м), L — рабочая длина (мензура, м), f — частота (Гц).</p>
       <p>Для однородных струн (сталь, нейлон, флюорокарбон) <code>μ = ρ · π · d² / 4</code>. Для обмотанных — то же, умноженное на коэффициент заполнения, подобранный по опубликованным таблицам удельного веса. Точность для обмоток — порядка ±5 %; для точного результата введите удельный вес из таблицы производителя.</p>
       <p>Ноты считаются в равномерной темперации от A4 = <input id="a4" type="number" value="440" step="0.1" style="width:80px;display:inline-block;padding:2px 6px"> Гц.</p>
-      <p>Ориентиры для гитары: ~13–20 фунтов на струну обычно комфортно; меньше 11 — струна «болтается», больше 22 — тугая.</p>
+      <p>Ориентиры для гитары: ~6–9 кг (13–20 фунтов) на струну обычно комфортно; меньше 5 кг (11 фунтов) — струна «болтается», больше 10 кг (22 фунта) — тугая.</p>
+      <p>Звук синтезируется алгоритмом Карплуса — Стронга прямо в браузере: тембр зависит от натяжения (тугая струна звучит ярче и дольше), высота — точно по расчётной частоте.</p>
     </details>
   </section>
 
@@ -204,7 +216,41 @@ const fromN = (v, u) => u === "lb" ? v / LB : u === "kg" ? v / KGF : v;
 const toM = (v, u) => u === "in" ? v * IN : v / 1000;
 const fromM = (v, u) => u === "in" ? v / IN : v * 1000;
 const fmt = (v, d = 2) => isFinite(v) ? v.toLocaleString("ru-RU", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
-const UNIT_T = { lb: "фунт", kg: "кгс", N: "Н" };
+const UNIT_T = { lb: "фунт", kg: "кг", N: "Н" };
+let sys = localStorage.getItem("strings-sys") || "metric";
+const metric = () => sys === "metric";
+
+// ---------- sound: Karplus–Strong plucked string ----------
+let actx;
+function pluck(f, tensionN = 75, when = 0) {
+  if (!(f > 20 && f < 5000)) return;
+  actx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume();
+  const N = Math.max(2, Math.round(44100 / f));
+  const sr = Math.min(192000, Math.max(8000, (N + 0.5) * f)); // exact pitch: loop delay N+0.5 samples
+  const dur = 3.5, len = Math.floor(sr * dur);
+  const buf = actx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  // brighter & longer sustain for higher tension
+  const tLb = tensionN / LB;
+  const bright = Math.min(0.98, Math.max(0.35, 0.45 + tLb / 40));
+  const T60 = Math.min(6, Math.max(0.6, 1.2 + tLb / 10)) * Math.min(1.6, Math.max(0.5, Math.sqrt(220 / f)));
+  const loss = Math.pow(10, -3 / (T60 * f)); // per period
+  const ring = new Float32Array(N);
+  let lp = 0;
+  for (let i = 0; i < N; i++) { lp += bright * ((Math.random() * 2 - 1) - lp); ring[i] = lp; }
+  let i = 0, prev = ring[N - 1];
+  for (let n = 0; n < len; n++) {
+    const cur = ring[i];
+    d[n] = cur;
+    ring[i] = loss * 0.5 * (cur + ring[(i + 1) % N]);
+    i = (i + 1) % N;
+  }
+  const g = actx.createGain(); g.gain.value = 0.35;
+  const src = actx.createBufferSource(); src.buffer = buf;
+  src.connect(g).connect(actx.destination);
+  src.start(actx.currentTime + 0.02 + when);
+}
+let singleSound = { f: 0, t: 75 };
 
 function tensionClass(lb) {
   if (lb < 11) return ["warn", "слабовато"];
@@ -244,27 +290,37 @@ function computeSingle() {
   const d = toM(parseFloat($("s-gauge").value), $("s-gauge-u").value);
   const T = toN(parseFloat($("s-ten").value), $("s-ten-u").value);
   const uw = parseFloat($("s-uw").value);
-  const mu = uw > 0 ? uw * LB_PER_IN_TO_KG_PER_M : muFrom(mat, d);
+  const mu = uw > 0 ? (metric() ? uw / 1000 : uw * LB_PER_IN_TO_KG_PER_M) : muFrom(mat, d);
+  const muTxt = m => `μ = ${(m * 1000).toFixed(4)} г/м (${(m / LB_PER_IN_TO_KG_PER_M).toExponential(4)} фунт/дюйм)`;
   const out = $("s-out");
 
   if (mode === "tension") {
     const t = mu * Math.pow(2 * L * f, 2);
     const [c, w] = tensionClass(t / LB);
-    out.innerHTML = `<div class="big">${fmt(t / LB)} фунт</div>
-      <div class="alt">${fmt(t / KGF)} кгс · ${fmt(t, 1)} Н · <span class="${c}">${w}</span></div>
-      <div class="hint">μ = ${(mu / LB_PER_IN_TO_KG_PER_M).toExponential(4)} фунт/дюйм (${(mu * 1000).toFixed(4)} г/м)</div>`;
+    out.innerHTML = metric()
+      ? `<div class="big">${fmt(t / KGF)} кг</div><div class="alt">${fmt(t, 1)} Н · ${fmt(t / LB)} фунт · <span class="${c}">${w}</span></div>`
+      : `<div class="big">${fmt(t / LB)} фунт</div><div class="alt">${fmt(t / KGF)} кг · ${fmt(t, 1)} Н · <span class="${c}">${w}</span></div>`;
+    out.innerHTML += `<div class="hint">${muTxt(mu)}</div>`;
+    singleSound = { f, t };
   } else if (mode === "gauge") {
     const m = T / Math.pow(2 * L * f, 2);
     const dd = dFrom(mat, m);
-    out.innerHTML = `<div class="big">${(dd / IN).toFixed(4)}″</div>
-      <div class="alt">${fmt(dd * 1000, 3)} мм · ближайший стандарт: .${String(Math.round(dd / IN * 1000)).padStart(3, "0")}</div>
-      <div class="hint">μ = ${(m / LB_PER_IN_TO_KG_PER_M).toExponential(4)} фунт/дюйм (${(m * 1000).toFixed(4)} г/м)</div>`;
+    const std = "." + String(Math.round(dd / IN * 1000)).padStart(3, "0");
+    out.innerHTML = (metric()
+      ? `<div class="big">${fmt(dd * 1000, 3)} мм</div><div class="alt">${(dd / IN).toFixed(4)}″ · ближайший стандартный калибр: ${std}</div>`
+      : `<div class="big">${(dd / IN).toFixed(4)}″</div><div class="alt">${fmt(dd * 1000, 3)} мм · ближайший стандарт: ${std}</div>`)
+      + `<div class="hint">${muTxt(m)}</div>`;
+    singleSound = { f, t: T };
   } else if (mode === "length") {
     const l = Math.sqrt(T / mu) / (2 * f);
-    out.innerHTML = `<div class="big">${fmt(l / IN)}″</div><div class="alt">${fmt(l * 1000, 1)} мм</div>`;
+    out.innerHTML = metric()
+      ? `<div class="big">${fmt(l * 1000, 1)} мм</div><div class="alt">${fmt(l * 100, 1)} см · ${fmt(l / IN)}″</div>`
+      : `<div class="big">${fmt(l / IN)}″</div><div class="alt">${fmt(l * 1000, 1)} мм</div>`;
+    singleSound = { f, t: T };
   } else {
     const ff = Math.sqrt(T / mu) / (2 * L);
     out.innerHTML = `<div class="big">${fmt(ff)} Гц</div><div class="alt">${hzToNote(ff)}</div>`;
+    singleSound = { f: ff, t: T };
   }
 }
 
@@ -275,11 +331,12 @@ document.querySelectorAll("#mode button").forEach(b => b.onclick = () => {
 ["s-note","s-oct","s-hz","s-len","s-mat","s-gauge","s-ten","s-uw","s-ten-u"].forEach(id => $(id).addEventListener("input", computeSingle));
 // convert values when switching units
 function unitSwitch(sel, inp, conv) {
-  let prev = $(sel).value;
-  $(sel).addEventListener("change", () => {
+  const el = $(sel);
+  el.dataset.prev = el.value;
+  el.addEventListener("change", () => {
     const v = parseFloat($(inp).value);
-    if (isFinite(v)) $(inp).value = +conv(v, prev, $(sel).value).toPrecision(5);
-    prev = $(sel).value; computeSingle(); renderSet();
+    if (isFinite(v)) $(inp).value = +conv(v, el.dataset.prev, el.value).toPrecision(5);
+    el.dataset.prev = el.value; computeSingle(); renderSet();
   });
 }
 const convLen = (v, a, b) => fromM(toM(v, a), b);
@@ -287,6 +344,23 @@ unitSwitch("s-len-u", "s-len", convLen);
 unitSwitch("s-gauge-u", "s-gauge", convLen);
 unitSwitch("s-ten-u", "s-ten", (v, a, b) => fromN(toN(v, a), b));
 unitSwitch("t-len-u", "t-len", convLen);
+$("t-gauge-u").addEventListener("change", () => renderSet(true));
+
+function setSystem(s) {
+  sys = s; localStorage.setItem("strings-sys", s);
+  document.querySelectorAll("#sys button").forEach(b => b.classList.toggle("on", b.dataset.sys === s));
+  const m = s === "metric";
+  const want = { "s-len-u": m ? "mm" : "in", "s-gauge-u": m ? "mm" : "in", "s-ten-u": m ? "kg" : "lb",
+                 "t-len-u": m ? "mm" : "in", "t-ten-u": m ? "kg" : "lb", "t-gauge-u": m ? "mm" : "in" };
+  for (const [id, v] of Object.entries(want)) if ($(id).value !== v) { $(id).value = v; $(id).dispatchEvent(new Event("change")); }
+  // unit weight field
+  const uw = parseFloat($("s-uw").value);
+  if (uw > 0) $("s-uw").value = +(m ? uw * LB_PER_IN_TO_KG_PER_M * 1000 : uw / 1000 / LB_PER_IN_TO_KG_PER_M).toPrecision(5);
+  $("s-uw-l").textContent = m ? "Масса погонного метра, г/м (необязательно)" : "Удельный вес, фунт/дюйм (необязательно)";
+  computeSingle(); renderSet(true);
+}
+document.querySelectorAll("#sys button").forEach(b => b.onclick = () => { if (b.dataset.sys !== sys) setSystem(b.dataset.sys); });
+$("s-play").onclick = () => pluck(singleSound.f, singleSound.t);
 
 // ---------- string set ----------
 const PRESETS = {
@@ -306,7 +380,8 @@ let rows = [];
 function loadPreset(name) {
   const p = PRESETS[name];
   rows = p.s.map(([n, m, g]) => ({ note: n, mat: m, gauge: g }));
-  $("t-len-u").value = "in"; $("t-len").value = p.len; $("t-shift").value = 0;
+  $("t-len").value = metric() ? +(p.len * 25.4).toFixed(1) : p.len;
+  $("t-len-u").value = $("t-len-u").dataset.prev = metric() ? "mm" : "in"; $("t-shift").value = 0;
   renderSet(true);
 }
 function parseNote(s) {
@@ -322,6 +397,8 @@ function renderSet(rebuild) {
   const L = toM(parseFloat($("t-len").value), $("t-len-u").value);
   const shift = parseInt($("t-shift").value) || 0;
   const u = $("t-ten-u").value;
+  const gu = $("t-gauge-u").value;
+  $("t-gauge-h").textContent = gu === "mm" ? "Калибр, мм" : "Калибр, дюйм";
   if (rebuild || body.children.length !== rows.length) {
     body.innerHTML = "";
     rows.forEach((r, i) => {
@@ -331,13 +408,15 @@ function renderSet(rebuild) {
         <td><input value="${r.note}" style="width:64px" data-k="note"></td>
         <td class="hz"></td>
         <td><select data-k="mat">${matOpts}</select></td>
-        <td><input type="number" step="0.001" value="${r.gauge}" style="width:84px" data-k="gauge"></td>
+        <td><input type="number" step="${gu === "mm" ? 0.01 : 0.001}" value="${gu === "mm" ? +(r.gauge * 25.4).toFixed(3) : r.gauge}" style="width:84px" data-k="gauge"></td>
         <td class="num ten"></td><td><div class="bar"><i></i></div></td>
+        <td><button class="x pl" title="Послушать">▶</button></td>
         <td><button class="x" title="Удалить">×</button></td>`;
       tr.querySelectorAll("[data-k]").forEach(el => el.addEventListener("input", () => {
-        r[el.dataset.k] = el.dataset.k === "gauge" ? parseFloat(el.value) : el.value; renderSet();
+        r[el.dataset.k] = el.dataset.k === "gauge" ? parseFloat(el.value) / (gu === "mm" ? 25.4 : 1) : el.value; renderSet();
       }));
-      tr.querySelector(".x").onclick = () => { rows.splice(i, 1); renderSet(true); };
+      tr.querySelector(".x:not(.pl)").onclick = () => { rows.splice(i, 1); renderSet(true); };
+      tr.querySelector(".pl").onclick = () => pluck(r._f, r._t);
       body.appendChild(tr);
     });
   }
@@ -347,7 +426,7 @@ function renderSet(rebuild) {
     if (midi == null) { tens.push(NaN); return; }
     const f = midiToHz(midi + shift);
     const t = muFrom(r.mat, r.gauge * IN) * Math.pow(2 * L * f, 2);
-    tens.push(t); total += isFinite(t) ? t : 0; r._f = f; r._n = midiName(midi + shift);
+    tens.push(t); total += isFinite(t) ? t : 0; r._f = f; r._t = t; r._n = midiName(midi + shift);
   });
   const max = Math.max(...tens.filter(isFinite), 1);
   [...body.children].forEach((tr, i) => {
@@ -363,12 +442,16 @@ function renderSet(rebuild) {
 for (const k of Object.keys(PRESETS)) $("t-preset").add(new Option(k, k));
 $("t-preset").onchange = () => loadPreset($("t-preset").value);
 ["t-len","t-shift","t-ten-u"].forEach(id => $(id).addEventListener("input", () => renderSet()));
+$("t-strum").onclick = () => {
+  const ok = rows.filter(r => r._f > 0).sort((a, b) => a._f - b._f);
+  ok.forEach((r, i) => pluck(r._f, r._t, i * 0.045));
+};
 $("t-add").onclick = () => { rows.push({ note: "E2", mat: "nw", gauge: .046 }); renderSet(true); };
 $("a4").addEventListener("input", () => { computeSingle(); renderSet(); });
 
 fillSelects();
-computeSingle();
 loadPreset(Object.keys(PRESETS)[0]);
+setSystem(sys);
 </script>
 </body>
 </html>
