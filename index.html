@@ -89,6 +89,8 @@
   .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
   .tablewrap { overflow-x: auto; }
+  .brk { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .brk.warn { color: var(--warn); } .brk.bad { color: var(--bad); }
   .roller { position: relative; height: 26px; margin-top: 6px; border-radius: 7px; border: 1px solid var(--line);
     background-color: var(--bg); cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none;
     overflow: hidden; -webkit-tap-highlight-color: transparent; }
@@ -217,6 +219,7 @@
     <details open>
       <summary>Формулы и допущения</summary>
       <p>Натяжение: <code>T = μ · (2 · L · f)²</code>, где μ — масса единицы длины (кг/м), L — рабочая длина (мензура, м), f — частота (Гц).</p>
+      <p>Высокоуглеродистая сталь — это музыкальная проволока (ASTM A228), из которой делают гладкие гитарные струны. Для неё дополнительно считается разрывная нагрузка: прочность ≈ 3,0 ГПа при Ø0,2 мм и ≈ 2,3 ГПа при Ø1 мм. Больше 75 % от разрывной — высокий риск обрыва при подтяжке и бендах.</p>
       <p>Для однородных струн (сталь, нейлон, флюорокарбон) <code>μ = ρ · π · d² / 4</code>. Для обмотанных — то же, умноженное на коэффициент заполнения, подобранный по опубликованным таблицам удельного веса. Точность для обмоток — порядка ±5 %; для точного результата введите удельный вес из таблицы производителя.</p>
       <p>Ноты считаются в равномерной темперации от A4 = <input id="a4" type="number" value="440" step="0.1" style="width:80px;display:inline-block;padding:2px 6px"> Гц.</p>
       <p>Ориентиры для гитары: ~6–9 кг (13–20 фунтов) на струну обычно комфортно; меньше 5 кг (11 фунтов) — струна «болтается», больше 10 кг (22 фунта) — тугая.</p>
@@ -234,6 +237,8 @@ const LB_PER_IN_TO_KG_PER_M = 0.45359237 / 0.0254;
 // density kg/m^3 and fill factor (ratio of real unit weight to a solid rod of the same outer diameter)
 const MATERIALS = {
   ps:  { name: "Сталь, гладкая",              rho: 7850, k: 1.00 },
+  // music wire (ASTM A228): UTS falls with diameter, ≈3.0 GPa at 0.2 mm, ≈2.3 GPa at 1 mm
+  hc:  { name: "Высокоуглеродистая сталь",    rho: 7840, k: 1.00, uts: dmm => 2.3e9 * Math.pow(dmm, -0.165) },
   nw:  { name: "Никель, обмотка (электро)",   rho: 7850, k: 0.83 },
   ssw: { name: "Нерж. сталь, обмотка",        rho: 7850, k: 0.82 },
   pb:  { name: "Фосфорная бронза, обмотка",   rho: 8800, k: 0.78 },
@@ -330,6 +335,17 @@ function pluck(f, tensionN = 75, when = 0) {
   src.start(actx.currentTime + 0.02 + when);
 }
 let singleSound = { f: 0, t: 75 };
+// breaking load (N) for materials with known strength; null otherwise
+function breakLoad(mat, d) {
+  const u = MATERIALS[mat].uts; if (!u || !(d > 0)) return null;
+  return u(d * 1000) * Math.PI * d * d / 4;
+}
+function breakTxt(mat, d, T) {
+  const B = breakLoad(mat, d); if (!B || !(T > 0)) return "";
+  const pct = T / B * 100, cls = pct > 75 ? "bad" : pct > 60 ? "warn" : "ok";
+  const bl = metric() ? `${fmt(B / KGF, 1)} кг` : `${fmt(B / LB, 1)} фунт`;
+  return `<div class="hint">Разрыв ≈ ${bl} · нагрузка <span class="${cls}">${fmt(pct, 0)} %</span> от разрывной${pct > 75 ? " — риск обрыва" : ""}</div>`;
+}
 
 function tensionClass(lb) {
   if (lb < 11) return ["warn", "слабовато"];
@@ -380,6 +396,7 @@ function computeSingle() {
       ? `<div class="big">${fmt(t / KGF)} кг</div><div class="alt">${fmt(t, 1)} Н · ${fmt(t / LB)} фунт · <span class="${c}">${w}</span></div>`
       : `<div class="big">${fmt(t / LB)} фунт</div><div class="alt">${fmt(t / KGF)} кг · ${fmt(t, 1)} Н · <span class="${c}">${w}</span></div>`;
     out.innerHTML += `<div class="hint">${muTxt(mu)}</div>`;
+    out.innerHTML += breakTxt(mat, d, t);
     singleSound = { f, t };
   } else if (mode === "gauge") {
     const m = T / Math.pow(2 * L * f, 2);
@@ -388,17 +405,19 @@ function computeSingle() {
     out.innerHTML = (metric()
       ? `<div class="big">${fmt(dd * 1000, 3)} мм</div><div class="alt">${(dd / IN).toFixed(4)}″ · ближайший стандартный калибр: ${std}</div>`
       : `<div class="big">${(dd / IN).toFixed(4)}″</div><div class="alt">${fmt(dd * 1000, 3)} мм · ближайший стандарт: ${std}</div>`)
-      + `<div class="hint">${muTxt(m)}</div>`;
+      + `<div class="hint">${muTxt(m)}</div>` + breakTxt(mat, dd, T);
     singleSound = { f, t: T };
   } else if (mode === "length") {
     const l = Math.sqrt(T / mu) / (2 * f);
     out.innerHTML = metric()
       ? `<div class="big">${fmt(l * 1000, 1)} мм</div><div class="alt">${fmt(l * 100, 1)} см · ${fmt(l / IN)}″</div>`
       : `<div class="big">${fmt(l / IN)}″</div><div class="alt">${fmt(l * 1000, 1)} мм</div>`;
+    out.innerHTML += breakTxt(mat, d, T);
     singleSound = { f, t: T };
   } else {
     const ff = Math.sqrt(T / mu) / (2 * L);
     out.innerHTML = `<div class="big">${fmt(ff)} Гц</div><div class="alt">${hzToNote(ff)}</div>`;
+    out.innerHTML += breakTxt(mat, d, T);
     singleSound = { f: ff, t: T };
   }
 }
@@ -516,7 +535,9 @@ function renderSet(rebuild) {
     const t = tens[i], r = rows[i];
     tr.querySelector(".hz").textContent = isFinite(t) ? `${fmt(r._f)}${shift ? " · " + r._n : ""}` : "нота?";
     const [c] = tensionClass(t / LB);
-    tr.querySelector(".ten").innerHTML = isFinite(t) ? `<span class="${c}">${fmt(fromN(t, u))}</span> ${UNIT_T[u]}` : "—";
+    const B = breakLoad(r.mat, r.gauge * IN), pct = B ? t / B * 100 : 0;
+    tr.querySelector(".ten").innerHTML = isFinite(t) ? `<span class="${c}">${fmt(fromN(t, u))}</span> ${UNIT_T[u]}`
+      + (B ? `<div class="brk ${pct > 75 ? "bad" : pct > 60 ? "warn" : ""}" title="Доля от разрывной нагрузки">${fmt(pct, 0)} % разрыв.</div>` : "") : "—";
     tr.querySelector(".bar i").style.width = isFinite(t) ? (t / max * 100) + "%" : "0";
   });
   $("t-total").textContent = `${fmt(fromN(total, u), 1)} ${UNIT_T[u]}`;
