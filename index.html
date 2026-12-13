@@ -54,6 +54,19 @@
   .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
   .tablewrap { overflow-x: auto; }
+  .roller { position: relative; height: 26px; margin-top: 6px; border-radius: 7px; border: 1px solid var(--line);
+    background-color: var(--bg); cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none;
+    overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  .roller > i { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, var(--muted) 0 1.5px, transparent 1.5px 9px);
+    opacity: .45; }
+  .roller::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, var(--card) 0%, transparent 28%, transparent 72%, var(--card) 100%); }
+  .roller::before { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; margin-left: -1px;
+    background: var(--accent); border-radius: 1px; z-index: 1; }
+  .roller:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .roller.drag { border-color: var(--accent); }
+  td .roller { height: 18px; margin-top: 4px; }
+  .rollhint { font-size: 12px; color: var(--muted); margin: -8px 0 14px; }
   details { color: var(--muted); font-size: 14px; }
   details code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
   footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 30px; }
@@ -77,6 +90,7 @@
       <button data-mode="pitch">Найти высоту</button>
     </div>
 
+    <p class="rollhint">Под каждым числом — ролик: тяните влево-вправо (быстрее — крупнее шаг), крутите колесо мыши или жмите ← →. С Shift — точнее.</p>
     <div class="grid">
       <div class="field" data-f="pitch">
         <label>Нота</label>
@@ -222,13 +236,44 @@ let sys = localStorage.getItem("strings-sys") || "metric";
 const metric = () => sys === "metric";
 
 // ---------- sound: Karplus–Strong plucked string ----------
-let actx;
+let actx, silentEl;
+// tiny silent WAV, used to move iOS from the "ringer" channel to the media channel (works with the mute switch on)
+function silentWav() {
+  const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+  const str = (o, t) => [...t].forEach((c, i) => b[o + i] = c.charCodeAt(0));
+  str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true); b.fill(128, 44);
+  return "data:audio/wav;base64," + btoa(String.fromCharCode(...b));
+}
+// must run synchronously inside a user gesture (iOS Safari requirement)
+function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  if (!actx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { actx = new AC({ latencyHint: "interactive" }); } catch (e) { actx = new AC(); }
+  }
+  if (actx.state !== "running") actx.resume();
+  // play one silent sample through Web Audio
+  const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource();
+  s.buffer = b; s.connect(actx.destination); s.start(0);
+  if (!navigator.audioSession && !silentEl) {
+    silentEl = document.createElement("audio");
+    silentEl.setAttribute("x-webkit-airplay", "deny"); silentEl.setAttribute("playsinline", "");
+    silentEl.preload = "auto"; silentEl.loop = true; silentEl.src = silentWav();
+    silentEl.play().catch(() => {});
+  } else if (silentEl && silentEl.paused) silentEl.play().catch(() => {});
+}
+["pointerdown", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { silentEl?.pause(); }
+  else if (actx && actx.state !== "running") actx.resume();
+});
 function pluck(f, tensionN = 75, when = 0) {
   if (!(f > 20 && f < 5000)) return;
-  actx ??= new (window.AudioContext || window.webkitAudioContext)();
-  if (actx.state === "suspended") actx.resume();
+  unlockAudio();
   const N = Math.max(2, Math.round(44100 / f));
-  const sr = Math.min(192000, Math.max(8000, (N + 0.5) * f)); // exact pitch: loop delay N+0.5 samples
+  const sr = Math.min(96000, Math.max(22050, (N + 0.5) * f)); // range every Safari accepts // exact pitch: loop delay N+0.5 samples
   const dur = 3.5, len = Math.floor(sr * dur);
   const buf = actx.createBuffer(1, len, sr), d = buf.getChannelData(0);
   // brighter & longer sustain for higher tension
@@ -416,6 +461,9 @@ function renderSet(rebuild) {
       tr.querySelectorAll("[data-k]").forEach(el => el.addEventListener("input", () => {
         r[el.dataset.k] = el.dataset.k === "gauge" ? parseFloat(el.value) / (gu === "mm" ? 25.4 : 1) : el.value; renderSet();
       }));
+      const ni = tr.querySelector('[data-k="note"]'), gi = tr.querySelector('[data-k="gauge"]');
+      attachRoller(ni, { bump: n => { ni.value = shiftNote(ni.value, n); } });
+      attachRoller(gi, { step: gu === "mm" ? 0.01 : 0.001 });
       tr.querySelector(".x:not(.pl)").onclick = () => { rows.splice(i, 1); renderSet(true); };
       tr.querySelector(".pl").onclick = () => pluck(r._f, r._t);
       body.appendChild(tr);
@@ -450,7 +498,69 @@ $("t-strum").onclick = () => {
 $("t-add").onclick = () => { rows.push({ note: "E2", mat: "nw", gauge: .046 }); renderSet(true); };
 $("a4").addEventListener("input", () => { computeSingle(); renderSet(); });
 
+// ---------- rollers ----------
+const dec = x => { const s = String(x); return s.includes(".") ? s.split(".")[1].length : 0; };
+function attachRoller(inp, { step, bump, base, after } = {}) {
+  const r = document.createElement("div");
+  r.className = "roller"; r.tabIndex = 0; r.setAttribute("role", "slider");
+  r.setAttribute("aria-label", "Подстройка значения"); r.innerHTML = "<i></i>";
+  (after || inp).after(r);
+  const stripe = r.firstChild; let offset = 0, acc = 0, lastX = 0, lastT = 0, dragging = false;
+  const fire = () => inp.dispatchEvent(new Event("input", { bubbles: true }));
+  const doBump = (n, fine) => {
+    if (bump) { bump(n); fire(); return; }
+    let st = (typeof step === "function" ? step() : step) || parseFloat(inp.step) || 1;
+    if (fine) st /= 10;
+    let v = parseFloat(inp.value);
+    if (!isFinite(v)) v = base ? base() : 0;
+    v += n * st;
+    const min = parseFloat(inp.min); if (isFinite(min)) v = Math.max(min, v);
+    inp.value = +v.toFixed(Math.min(7, dec(st) + 1));
+    fire();
+  };
+  const spin = dx => { offset += dx; stripe.style.transform = `translateX(${((offset % 9) + 9) % 9 - 9}px)`; };
+  r.addEventListener("pointerdown", e => {
+    dragging = true; lastX = e.clientX; lastT = performance.now(); acc = 0;
+    r.setPointerCapture(e.pointerId); r.classList.add("drag"); e.preventDefault(); r.focus({ preventScroll: true });
+  });
+  r.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, now = performance.now();
+    const v = Math.abs(dx) / Math.max(1, now - lastT); // px per ms
+    lastX = e.clientX; lastT = now; spin(dx);
+    const mult = e.shiftKey ? 1 : v > 2.5 ? 5 : v > 1 ? 2 : 1;
+    acc += dx;
+    const unit = 9;
+    while (Math.abs(acc) >= unit) { const sgn = Math.sign(acc); acc -= sgn * unit; doBump(sgn * mult, e.shiftKey); }
+  });
+  const end = () => { dragging = false; r.classList.remove("drag"); };
+  r.addEventListener("pointerup", end); r.addEventListener("pointercancel", end);
+  r.addEventListener("wheel", e => {
+    e.preventDefault();
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY;
+    if (!d) return; spin(Math.sign(d) * 4); doBump(Math.sign(d), e.shiftKey);
+  }, { passive: false });
+  r.addEventListener("keydown", e => {
+    const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (k) { e.preventDefault(); spin(k * 3); doBump(k, e.shiftKey); }
+  });
+  return r;
+}
+const shiftNote = (txt, n) => { const m = parseNote(txt); return m == null ? txt : midiName(m + n); };
+
 fillSelects();
+// single-string rollers
+attachRoller($("s-oct"), { after: $("s-note").parentElement, bump: n => {
+  const m = Math.min(127, Math.max(12, noteToMidi($("s-note").value, +$("s-oct").value) + n));
+  $("s-note").value = NOTES[m % 12]; $("s-oct").value = Math.floor(m / 12) - 1;
+} });
+attachRoller($("s-hz"), { step: 0.5, base: singleFreq });
+attachRoller($("s-len"), { after: $("s-len").parentElement, step: () => $("s-len-u").value === "mm" ? 1 : 0.05 });
+attachRoller($("s-gauge"), { after: $("s-gauge").parentElement, step: () => $("s-gauge-u").value === "mm" ? 0.01 : 0.0005 });
+attachRoller($("s-ten"), { after: $("s-ten").parentElement, step: () => ({ kg: 0.1, lb: 0.2, N: 1 })[$("s-ten-u").value] });
+attachRoller($("s-uw"), { step: () => metric() ? 0.05 : 0.000002 });
+attachRoller($("t-len"), { after: $("t-len").parentElement, step: () => $("t-len-u").value === "mm" ? 1 : 0.05 });
+attachRoller($("t-shift"), { step: 1 });
 loadPreset(Object.keys(PRESETS)[0]);
 setSystem(sys);
 </script>
