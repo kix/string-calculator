@@ -462,7 +462,8 @@ function renderSet(rebuild) {
         r[el.dataset.k] = el.dataset.k === "gauge" ? parseFloat(el.value) / (gu === "mm" ? 25.4 : 1) : el.value; renderSet();
       }));
       const ni = tr.querySelector('[data-k="note"]'), gi = tr.querySelector('[data-k="gauge"]');
-      attachRoller(ni, { bump: n => { ni.value = shiftNote(ni.value, n); } });
+      attachRoller(ni, { bump: n => { ni.value = shiftNote(ni.value, n); }, onChange: () => demo(() => pluck(r._f, r._t)) });
+      ni.addEventListener("change", () => demo(() => pluck(r._f, r._t)));
       attachRoller(gi, { step: gu === "mm" ? 0.01 : 0.001 });
       tr.querySelector(".x:not(.pl)").onclick = () => { rows.splice(i, 1); renderSet(true); };
       tr.querySelector(".pl").onclick = () => pluck(r._f, r._t);
@@ -491,22 +492,28 @@ function renderSet(rebuild) {
 for (const k of Object.keys(PRESETS)) $("t-preset").add(new Option(k, k));
 $("t-preset").onchange = () => loadPreset($("t-preset").value);
 ["t-len","t-shift","t-ten-u"].forEach(id => $(id).addEventListener("input", () => renderSet()));
-$("t-strum").onclick = () => {
-  const ok = rows.filter(r => r._f > 0).sort((a, b) => a._f - b._f);
-  ok.forEach((r, i) => pluck(r._f, r._t, i * 0.045));
-};
+$("t-strum").onclick = () => strum();
 $("t-add").onclick = () => { rows.push({ note: "E2", mat: "nw", gauge: .046 }); renderSet(true); };
 $("a4").addEventListener("input", () => { computeSingle(); renderSet(); });
 
 // ---------- rollers ----------
 const dec = x => { const s = String(x); return s.includes(".") ? s.split(".")[1].length : 0; };
-function attachRoller(inp, { step, bump, base, after } = {}) {
+// play a short demo while the pitch is being adjusted (throttled, always plays the final note)
+let demoT = 0, demoTimer;
+function demo(fn) {
+  clearTimeout(demoTimer);
+  const wait = 90 - (performance.now() - demoT);
+  if (wait <= 0) { demoT = performance.now(); fn(); }
+  else demoTimer = setTimeout(() => { demoT = performance.now(); fn(); }, wait);
+}
+const demoSingle = () => demo(() => pluck(singleSound.f, singleSound.t));
+function attachRoller(inp, { step, bump, base, after, onChange } = {}) {
   const r = document.createElement("div");
   r.className = "roller"; r.tabIndex = 0; r.setAttribute("role", "slider");
   r.setAttribute("aria-label", "Подстройка значения"); r.innerHTML = "<i></i>";
   (after || inp).after(r);
   const stripe = r.firstChild; let offset = 0, acc = 0, lastX = 0, lastT = 0, dragging = false;
-  const fire = () => inp.dispatchEvent(new Event("input", { bubbles: true }));
+  const fire = () => { inp.dispatchEvent(new Event("input", { bubbles: true })); onChange?.(); };
   const doBump = (n, fine) => {
     if (bump) { bump(n); fire(); return; }
     let st = (typeof step === "function" ? step() : step) || parseFloat(inp.step) || 1;
@@ -553,14 +560,16 @@ fillSelects();
 attachRoller($("s-oct"), { after: $("s-note").parentElement, bump: n => {
   const m = Math.min(127, Math.max(12, noteToMidi($("s-note").value, +$("s-oct").value) + n));
   $("s-note").value = NOTES[m % 12]; $("s-oct").value = Math.floor(m / 12) - 1;
-} });
-attachRoller($("s-hz"), { step: 0.5, base: singleFreq });
+}, onChange: demoSingle });
+attachRoller($("s-hz"), { step: 0.5, base: singleFreq, onChange: demoSingle });
+["s-note", "s-oct"].forEach(id => $(id).addEventListener("change", demoSingle));
 attachRoller($("s-len"), { after: $("s-len").parentElement, step: () => $("s-len-u").value === "mm" ? 1 : 0.05 });
 attachRoller($("s-gauge"), { after: $("s-gauge").parentElement, step: () => $("s-gauge-u").value === "mm" ? 0.01 : 0.0005 });
 attachRoller($("s-ten"), { after: $("s-ten").parentElement, step: () => ({ kg: 0.1, lb: 0.2, N: 1 })[$("s-ten-u").value] });
 attachRoller($("s-uw"), { step: () => metric() ? 0.05 : 0.000002 });
 attachRoller($("t-len"), { after: $("t-len").parentElement, step: () => $("t-len-u").value === "mm" ? 1 : 0.05 });
-attachRoller($("t-shift"), { step: 1 });
+const strum = () => rows.filter(r => r._f > 0).sort((a, b) => a._f - b._f).forEach((r, i) => pluck(r._f, r._t, i * 0.045));
+attachRoller($("t-shift"), { step: 1, onChange: () => demo(strum) });
 loadPreset(Object.keys(PRESETS)[0]);
 setSystem(sys);
 </script>
